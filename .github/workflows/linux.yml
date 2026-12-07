@@ -28,7 +28,7 @@ jobs:
       - name: Compile desktop application and helper
         run: |
           mkdir -p bin
-          go build -tags gtk3,production -trimpath -o bin/splitix .
-          go build -trimpath -o bin/splitix-net-helper ./cmd/splitix-net-helper
+          go build -buildvcs=false -tags gtk3,production -trimpath -o bin/splitix .
+          go build -buildvcs=false -trimpath -o bin/splitix-net-helper ./cmd/splitix-net-helper
       - name: Check executable format
         run: file bin/splitix bin/splitix-net-helper

@@ -6,7 +6,7 @@ The Byp grant permits use, modification and redistribution for personal, educati
 
 ## Release gate
 
-- Keep the repository private during preparation and license review.
+- The repository is public for the limited non-commercial/testing purposes described in the retained upstream license. Public visibility does not grant additional rights.
 - Confirm that the proposed public downloads and intended use fit the upstream grant; obtain written permission for broader use where necessary.
 - Review all dependency and inherited artwork/binary licenses. The original upstream history includes Windows DLLs and assets; their redistribution rights are not independently verified. Windows-only DLLs and inherited example proxy credentials are excluded from the publication snapshot; they remain in the original upstream history, which is not uploaded to the new repository.
 - The package contains third-party notices collected from installed build dependencies. These notices are useful evidence, not a complete legal compatibility opinion.
