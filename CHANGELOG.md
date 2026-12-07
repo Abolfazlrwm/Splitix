@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3
+
+- Fixed the GitHub hover label, accessibility label and repository link to consistently identify Mohammadwh/Splitix.
+- Centralized repository and issue-tracker links.
+
 ## 0.2.2
 
 - Fixed the connected-logo glow: a circular gradient fades fully into the background.

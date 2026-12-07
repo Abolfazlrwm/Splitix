@@ -1,4 +1,4 @@
-# Splitix for Linux — 0.2.2
+# Splitix for Linux — 0.2.3
 
 A native Linux adaptation of Byp, retaining its visual routing interface and embedded Xray core. Original Byp copyright and Business Source License 1.1 remain applicable (see LICENSE and upstream README). This is a local development/testing build, not a production or public release. Obtain any required permission before distribution; do not imply that changing the name changes the license. sing-box is a separately installed distribution dependency.
 
@@ -67,3 +67,6 @@ Not verified: live privileged TUN routing, external proxy server connections, UD
 
 ## 0.2.2 — Connect glow
 - Centered circular glow with a fully transparent outer edge removes rectangular background artifacts. Existing connection states and network behavior are unchanged.
+
+## 0.2.3 — Project links
+- Sidebar GitHub tooltip and repository link use the Splitix project identity. Bug reporting uses the same repository constants. Upstream attribution remains intact.

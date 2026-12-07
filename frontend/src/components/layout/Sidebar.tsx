@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useRef } from 'react';
 import { Browser } from '@wailsio/runtime';
 import { Github } from '../../icons';
 import { NAV_TABS } from '../../constants/presets';
+import { PROJECT_OWNER, PROJECT_REPOSITORY, PROJECT_URL } from '../../constants/project';
 import type { AppTab } from '../../types';
 
 interface SidebarProps {
@@ -74,14 +75,14 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   }, [setSelectedTab]);
 
   const handleOpenGithub = useCallback(() => {
-    const url = 'https://github.com/Mohammadwh/Splitix';
+    const url = PROJECT_URL;
     try {
       Browser.OpenURL(url);
     } catch (_) {
       try {
         window.open(url, '_blank');
       } catch (e) {
-        console.error('Failed to open GitHub profile URL:', e);
+        console.error('Failed to open GitHub repository:', e);
       }
     }
   }, []);
@@ -186,21 +187,22 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         </div>
       </div>
 
-      {/* Sidebar Bottom: GitHub Profile Link */}
+      {/* Sidebar Bottom: Splitix GitHub Repository */}
       <div className="flex flex-col items-center w-full mb-1">
         <div className="relative flex items-center justify-center group/gh">
           <button
             type="button"
             onClick={handleOpenGithub}
             className="w-8 h-8 rounded-xl flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.08] hover:border-white/15 border border-transparent will-change-transform transition-transform duration-150 hover:scale-110 active:scale-90"
-            title="GitHub Profile"
+            title={`GitHub — ${PROJECT_REPOSITORY}`}
+            aria-label={`Open ${PROJECT_REPOSITORY} on GitHub`}
           >
             <Github className="w-4 h-4" />
           </button>
 
           <div className="sidebar-tooltip absolute left-[56px] z-50 pointer-events-none whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-[#181920] border border-white/15 text-[10px] font-medium text-white shadow-[0_10px_28px_rgba(0,0,0,0.65)] flex items-center space-x-1.5 opacity-0 -translate-x-2 scale-95 group-hover/gh:opacity-100 group-hover/gh:translate-x-0 group-hover/gh:scale-100">
             <span>GitHub</span>
-            <span className="text-[9px] font-mono text-zinc-400">@devlsam</span>
+            <span className="text-[9px] font-mono text-zinc-400">@{PROJECT_OWNER}</span>
           </div>
         </div>
       </div>

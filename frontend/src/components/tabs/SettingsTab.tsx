@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Events, Updater, Browser } from '@wailsio/runtime';
 import { Settings as SettingsIcon, Check, Zap, Globe, Sparkles, RefreshCw, ArrowDown, Github, ChevronRight } from '../../icons';
 import { DNS_PRESETS } from '../../constants/presets';
+import { PROJECT_ISSUES_URL } from '../../constants/project';
 import { AppService } from '../../../bindings/changeme';
 import type { UpdateInfo } from '../../../bindings/changeme/models';
 import type { Settings } from '../../../bindings/changeme/internal/storage/models';
@@ -247,7 +248,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = React.memo(({
   };
 
   const handleReportBug = () => {
-    const url = 'https://github.com/Mohammadwh/Splitix/issues';
+    const url = PROJECT_ISSUES_URL;
     try {
       Browser.OpenURL(url);
     } catch (_) {

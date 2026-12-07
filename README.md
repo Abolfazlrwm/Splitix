@@ -21,13 +21,13 @@
 
 ## Download and install
 
-The current local build is **0.2.2** for **CachyOS / Arch Linux x86_64**. Native compilation and packaging have been verified on CachyOS. Other distributions have not been independently validated.
+The current local build is **0.2.3** for **CachyOS / Arch Linux x86_64**. Native compilation and packaging have been verified on CachyOS. Other distributions have not been independently validated.
 
 Download the `.pkg.tar.zst` and matching `.sha256` files from [Releases](https://github.com/Mohammadwh/Splitix/releases). In the download directory:
 
 ```bash
-sha256sum -c splitix-0.2.2-2-x86_64.pkg.tar.zst.sha256
-sudo pacman -U ./splitix-0.2.2-2-x86_64.pkg.tar.zst
+sha256sum -c splitix-0.2.3-1-x86_64.pkg.tar.zst.sha256
+sudo pacman -U ./splitix-0.2.3-1-x86_64.pkg.tar.zst
 splitix
 ```
 
