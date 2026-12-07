@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Splitix
+Comment=Visual application traffic routing
+Exec=splitix
+Icon=splitix
+Terminal=false
+Categories=Network;
+StartupWMClass=splitix

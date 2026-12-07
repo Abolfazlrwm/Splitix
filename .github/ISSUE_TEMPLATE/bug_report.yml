@@ -1,0 +1,36 @@
+name: Bug report
+description: Report a reproducible problem in the Linux client.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: "Never post your proxy links, credentials, subscription URLs, full configuration or unredacted logs."
+  - type: input
+    id: version
+    attributes:
+      label: Splitix version
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Linux distribution, kernel and desktop environment
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Connection mode
+      options: [Proxy, System Proxy, Core, TUN, Upstream, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce, expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted logs (optional)

@@ -1,0 +1,55 @@
+.task
+bin
+frontend/dist
+frontend/node_modules
+build/linux/appimage/build
+build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
+# Mobile generated (per-machine; overlays hold absolute paths)
+build/ios/xcode/overlay.json
+build/ios/xcode/gen/
+build/android/overlay.json
+build/android/gen/
+
+# Binaries, apps, installers and archives
+*.exe
+*.zip
+*.7z
+*.rar
+*.tar.gz
+*.tgz
+*.msi
+*.msix
+*.app
+*.dmg
+*.apk
+*.ipa
+*.dll.bak
+release-local.bat
+*.bat
+scratch/
+
+# IDE and OS
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+
+# Local secrets, private profiles and generated release artifacts
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+config.json
+desktop-proxy-state.json
+*.pkg.tar.zst
+*.pkg.tar.zst.sha256
+/release/
+/releases/
+/wintun.dll
+/internal/tun/assets/wintun.dll
+/internal/tun/assets/zeltun.dll
+/packaging/patch_linux_app.py
+/packaging/patch_linux_ui.py

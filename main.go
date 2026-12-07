@@ -1,0 +1,142 @@
+package main
+
+import (
+	"embed"
+	"log"
+	"runtime"
+	"runtime/debug"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"changeme/internal/sysutil"
+	"changeme/internal/tun"
+)
+
+//go:embed all:frontend/dist
+var assets embed.FS
+
+// AppVersion is the version of the application, dynamic via ldflags during release build
+var AppVersion = "0.2.2"
+
+//go:embed build/appicon.png
+var appIcon []byte
+
+func main() {
+	// 1. Immediately ensure embedded wintun.dll is available and loaded into Windows DLL search paths
+	_ = tun.EnsureWintunDLL()
+
+	// 2. Configure runtime memory tuning
+	debug.SetMemoryLimit(160 * 1024 * 1024)
+	debug.SetGCPercent(80)
+
+	appService := NewAppService()
+
+	var mainWindow *application.WebviewWindow
+
+	// 3. Configure Single-Instance / Anti-Duplicate: prevents running multiple concurrent instances
+	app := application.New(application.Options{
+		Name:        "Splitix",
+		Description: "Linux-native visual traffic routing",
+		Icon:        appIcon,
+		Services: []application.Service{
+			application.NewService(appService),
+		},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "io.splitix.client.single-instance",
+			ExitCode: 0,
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				if mainWindow != nil {
+					mainWindow.Show()
+					mainWindow.Restore()
+					mainWindow.Focus()
+				}
+			},
+		},
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(assets),
+		},
+	})
+
+	// Splitix does not install releases from upstream Byp.
+
+	mainWindow = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:             "main",
+		Title:            "Splitix",
+		Width:            420,
+		Height:           660,
+		MinWidth:         420,
+		MinHeight:        660,
+		MaxWidth:         0,
+		MaxHeight:        0,
+		Frameless:        runtime.GOOS == "windows",
+		DisableResize:    runtime.GOOS == "windows",
+		BackgroundColour: application.NewRGB(15, 17, 21),
+		URL:              "/",
+	})
+
+	// Hide window to system tray when user attempts to close
+	mainWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if runtime.GOOS == "windows" {
+			e.Cancel()
+			mainWindow.Hide()
+		}
+	})
+
+	// Reclaim memory pages once asynchronously when window is hidden to tray
+	mainWindow.OnWindowEvent(events.Common.WindowHide, func(e *application.WindowEvent) {
+		go sysutil.TrimProcessMemory()
+	})
+
+	// Setup System Tray
+	systemTray := app.SystemTray.New()
+	systemTray.SetIcon(appIcon)
+	systemTray.SetTooltip("Splitix")
+
+	trayMenu := app.NewMenu()
+	trayMenu.Add("Show Splitix").OnClick(func(ctx *application.Context) {
+		mainWindow.Show()
+		mainWindow.Focus()
+	})
+	trayMenu.Add("Performance Mode").OnClick(func(ctx *application.Context) {
+		mainWindow.Hide()
+	})
+	trayMenu.AddSeparator()
+	trayMenu.Add("Connect").OnClick(func(ctx *application.Context) {
+		_ = appService.ConnectDefault()
+	})
+	trayMenu.Add("Disconnect").OnClick(func(ctx *application.Context) {
+		_ = appService.Disconnect()
+	})
+	trayMenu.AddSeparator()
+	trayMenu.Add("Reset Network").OnClick(func(ctx *application.Context) {
+		_ = appService.ResetNetwork()
+	})
+	trayMenu.AddSeparator()
+	trayMenu.Add("Quit").OnClick(func(ctx *application.Context) {
+		_ = appService.Disconnect()
+		app.Quit()
+	})
+
+	systemTray.SetMenu(trayMenu)
+
+	// Left click on tray icon toggles Show / Hide
+	systemTray.OnClick(func() {
+		if mainWindow.IsVisible() {
+			mainWindow.Hide()
+		} else {
+			mainWindow.Show()
+			mainWindow.Focus()
+		}
+	})
+
+	systemTray.OnDoubleClick(func() {
+		mainWindow.Show()
+		mainWindow.Focus()
+	})
+
+	err := app.Run()
+	if err != nil {
+		log.Fatal(err)
+	}
+}

@@ -1,0 +1,23 @@
+pkgname=splitix
+pkgver=0.2.2
+pkgrel=2
+pkgdesc='Native Linux desktop proxy client with visual per-application routing'
+arch=('x86_64')
+url='https://github.com/Mohammadwh/Splitix'
+license=('custom:BUSL-1.1')
+depends=('gtk3' 'webkit2gtk-4.1' 'polkit' 'sing-box>=1.14' 'iproute2' 'nftables' 'curl' 'glib2' 'gsettings-desktop-schemas')
+optdepends=('kconfig: KDE Plasma desktop proxy integration')
+options=('!strip' '!debug')
+source=('splitix' 'splitix-net-helper' 'splitix.desktop' 'splitix-icon.svg' 'splitix.png' 'LICENSE' 'LINUX.md' 'THIRD_PARTY_NOTICES.txt' 'io.splitix.network.policy')
+# SHA-256 values are appended by packaging/build-linux.sh for each staged file.
+package() {
+    install -Dm755 "$srcdir/splitix" "$pkgdir/usr/bin/splitix"
+    install -Dm755 "$srcdir/splitix-net-helper" "$pkgdir/usr/lib/splitix/splitix-net-helper"
+    install -Dm644 "$srcdir/splitix.desktop" "$pkgdir/usr/share/applications/splitix.desktop"
+    install -Dm644 "$srcdir/splitix-icon.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/splitix.svg"
+    install -Dm644 "$srcdir/splitix.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/splitix.png"
+    install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/splitix/LICENSE"
+    install -Dm644 "$srcdir/THIRD_PARTY_NOTICES.txt" "$pkgdir/usr/share/licenses/splitix/THIRD_PARTY_NOTICES.txt"
+    install -Dm644 "$srcdir/LINUX.md" "$pkgdir/usr/share/doc/splitix/LINUX.md"
+    install -Dm644 "$srcdir/io.splitix.network.policy" "$pkgdir/usr/share/polkit-1/actions/io.splitix.network.policy"
+}
