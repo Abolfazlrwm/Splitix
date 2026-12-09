@@ -45,4 +45,5 @@ func init() {
 	application.RegisterEvent[string]("log:new")
 	application.RegisterEvent[PingEvent]("profile:ping")
 	application.RegisterEvent[VpnStatusEvent]("vpn:status")
+	application.RegisterEvent[UpdateInfo]("splitix:update-available")
 }

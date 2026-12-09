@@ -6,7 +6,7 @@ import React, {
   useCallback,
   startTransition,
 } from 'react';
-import { Events, Clipboard, Updater } from '@wailsio/runtime';
+import { Events, Clipboard } from '@wailsio/runtime';
 import { AppService } from '../bindings/changeme';
 import type { Profile, Settings, Subscription } from '../bindings/changeme/internal/storage/models';
 import type { ProcessAppInfo } from '../bindings/changeme/internal/tun/models';
@@ -31,7 +31,7 @@ import { ConfigEditModal } from './components/modals/ConfigEditModal';
 import { RunningAppsModal } from './components/modals/RunningAppsModal';
 import { UpdatePromptModal } from './components/modals/UpdatePromptModal';
 
-import { parseProfileToForm, buildOutboundFromForm } from './utils/profileParser';
+import { parseProfileToForm, buildOutboundFromForm, isNativeProfileJSON } from './utils/profileParser';
 import type { AppTab, ConfigFormState, DnsPreset } from './types';
 
 interface KeepAlivePaneProps {
@@ -487,34 +487,12 @@ export default function App() {
       }
     });
 
-    // Global Updater events (progress, ready, error)
-    const unProg = Events.On(Updater.Events.DownloadProgress, (e: any) => {
-      if (e?.data && e.data.total > 0) {
-        const percent = Math.min(100, Math.round((e.data.written / e.data.total) * 100));
-        loading.update({
-          title: 'Downloading Update',
-          message: 'Fetching release packages from GitHub...',
-          progress: percent,
-        });
+    const unbindUpdate = Events.On('splitix:update-available', (event: any) => {
+      const info = event?.data as UpdateInfo | undefined;
+      if (info?.available && localStorage.getItem('splitix_skip_update_version') !== info.version) {
+        setAvailableUpdate(info);
+        setShowUpdateModal(true);
       }
-    });
-
-    const unReady = Events.On(Updater.Events.UpdateReady, (e: any) => {
-      loading.update({
-        title: 'Update Downloaded',
-        message: 'Restarting application to apply update...',
-        progress: 100,
-        successTitle: 'Update Downloaded',
-        successHighlight: 'Ready to Apply',
-      });
-      setTimeout(() => {
-        AppService.RestartApp().catch(() => {});
-      }, 1500);
-    });
-
-    const unErr = Events.On(Updater.Events.Error, (e: any) => {
-      loading.hide();
-      toast.error('Update Failed', e?.data?.message || 'Download/install failed');
     });
 
     return () => {
@@ -522,9 +500,7 @@ export default function App() {
       clearTimeout(updateCheckTimer);
       unbindPing();
       unbindVpnStatus();
-      unProg();
-      unReady();
-      unErr();
+      unbindUpdate();
     };
   }, [refreshData]);
 
@@ -1061,7 +1037,7 @@ export default function App() {
       }
 
       const isProxyLink =
-        /vless:\/\/|vmess:\/\/|trojan:\/\/|ss:\/\/|hysteria2?:\/\/|tuic:\/\//i.test(text || '');
+        /hy2:\/\/|vless:\/\/|vmess:\/\/|trojan:\/\/|ss:\/\/|hysteria2?:\/\/|tuic:\/\//i.test(text || '');
 
       if (!text || text.trim() === '' || !isProxyLink) {
         setImportText(text ? text.trim() : '');
@@ -1122,11 +1098,11 @@ export default function App() {
     }
   }, [refreshData]);
 
-  const handleImportManual = async () => {
-    if (!importText.trim()) return;
+  const handleImportManual = async (override?: string) => {
+    const content = override ?? importText;
+    if (!content.trim()) return;
     setImportLoading(true);
     setImportError('');
-    setShowImportModal(false);
 
     const startTime = Date.now();
     loading.show({
@@ -1136,9 +1112,10 @@ export default function App() {
       timeout: 6500,
     });
     try {
-      await AppService.ImportFromClipboard(importText.trim());
+      await AppService.ImportFromClipboard(content.trim());
       await refreshData();
       setImportText('');
+      setShowImportModal(false);
       const elapsed = Date.now() - startTime;
       const remaining = Math.max(0, 5000 - elapsed);
       if (remaining > 0) {
@@ -1149,6 +1126,7 @@ export default function App() {
       loading.hide();
       const msg = err?.message || 'Failed to parse configurations';
       setImportError(msg);
+      setShowImportModal(true);
     } finally {
       setImportLoading(false);
     }
@@ -1192,21 +1170,9 @@ export default function App() {
     setShowUpdateModal(false);
   };
 
-  const handleUpdateNow = async () => {
+  const handleUpdateNow = () => {
     setShowUpdateModal(false);
-    loading.show({
-      title: 'Downloading Update',
-      message: 'Fetching release packages from GitHub...',
-      variant: 'update',
-      progress: 0,
-      timeout: 0,
-    });
-    try {
-      await AppService.DownloadAndInstallUpdate();
-    } catch (err: any) {
-      loading.hide();
-      toast.error('Update Failed', err?.message || 'Failed to download update packages');
-    }
+    handleSelectTab('app_settings');
   };
 
   const handleUpdateAllSubscriptions = useCallback(async () => {
@@ -1312,7 +1278,7 @@ export default function App() {
     const parsed = parseProfileToForm(p);
     setEditForm(parsed);
     setIsNewConfig(false);
-    setEditTab('form');
+    setEditTab(isNativeProfileJSON(p.outboundJson) ? 'json' : 'form');
     setEditError('');
     setShowEditModal(true);
   }, []);
@@ -1422,10 +1388,10 @@ export default function App() {
 
     setEditSaving(true);
     try {
-      const protocol = (outboundObj.protocol || editForm.protocol || 'vless').toLowerCase();
+      const protocol = (outboundObj.type === 'openvpn-client' ? 'openvpn' : outboundObj.type || outboundObj.protocol || editForm.protocol || 'vless').toLowerCase();
       let server = editForm.server;
       let port = Number(editForm.port);
-      const tag = (editForm.name && editForm.name.trim()) || outboundObj.tag || `${protocol}-node`;
+      const tag = (outboundObj.type && outboundObj.tag) || (editForm.name && editForm.name.trim()) || outboundObj.tag || `${protocol}-node`;
       outboundObj.tag = tag;
 
       if (outboundObj.settings?.vnext?.[0]) {

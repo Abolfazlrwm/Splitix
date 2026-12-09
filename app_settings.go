@@ -78,7 +78,7 @@ func (a *AppService) SaveSettings(settings storage.Settings) error {
 	if runtime.GOOS == "linux" && settings.Mode != "core" && !isTunMode(settings.Mode) && !isProxyMode(settings.Mode) {
 		return fmt.Errorf("unsupported Linux connection mode: %s", settings.Mode)
 	}
-	settings.AutoCheckUpdates = false
+
 	settings.TunConfigured = true
 	settings.TunConfigVersion = 2
 	settings.AutoCheckUpdatesConfigured = true

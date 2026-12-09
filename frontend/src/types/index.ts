@@ -8,7 +8,7 @@ export interface TrafficStats {
 export interface ConfigFormState {
   id: string;
   name: string;
-  protocol: 'vless' | 'vmess' | 'trojan' | 'shadowsocks';
+  protocol: 'vless' | 'vmess' | 'trojan' | 'shadowsocks' | 'wireguard' | 'openvpn' | 'openconnect' | 'hysteria2' | 'tuic';
   server: string;
   port: number;
   uuid: string;

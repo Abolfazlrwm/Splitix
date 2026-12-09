@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"changeme/internal/core"
+	"changeme/internal/multiproxy"
 	"changeme/internal/storage"
 	"changeme/internal/sysproxy"
 	"changeme/internal/sysutil"
@@ -101,10 +102,15 @@ func (a *AppService) Connect(profileID string, mode string) error {
 	}
 
 	var profile *storage.Profile
+	native := false
 	if mode != "upstream" {
 		profile = a.store.GetProfile(profileID)
 		if profile == nil {
 			return fmt.Errorf("profile not found: %s", profileID)
+		}
+		native = multiproxy.IsNative(*profile)
+		if native && runtime.GOOS != "linux" {
+			return fmt.Errorf("native VPN profiles require Linux")
 		}
 	}
 
@@ -116,12 +122,15 @@ func (a *AppService) Connect(profileID string, mode string) error {
 		if err := a.tunMgr.Stop(); err != nil {
 			return err
 		}
-		_ = a.xrayMgr.Stop()
+		if err := a.stopLocalEngines(); err != nil {
+			return err
+		}
 		if a.watchCancel != nil {
 			a.watchCancel()
 			a.watchCancel = nil
 		}
 		a.connected = false
+		a.nativeSession = false
 		a.activeProfileID = ""
 		if a.app != nil {
 			a.app.Event.Emit("vpn:status", VpnStatusEvent{Connected: false, ActiveMode: mode})
@@ -148,7 +157,7 @@ func (a *AppService) Connect(profileID string, mode string) error {
 
 		_ = sysproxy.ClearProxy()
 		_ = a.tunMgr.Stop()
-		_ = a.xrayMgr.Stop()
+		_ = a.stopLocalEngines()
 
 		opts := tunOptionsFromSettings(settings)
 		a.tunMgr.SetZeltunOptions(opts)
@@ -165,28 +174,37 @@ func (a *AppService) Connect(profileID string, mode string) error {
 		a.log("Upstream TUN mode activated")
 		profileID = ""
 	} else {
-		a.log("Generating Xray configuration for profile '%s' (%s)", profile.Name, profile.Protocol)
-
-		var bindIP string
-		if mode == "tun" && runtime.GOOS != "linux" {
-			if adapterInfo, err := a.tunMgr.GetPhysicalAdapterInfo(); err == nil && adapterInfo.LanIP != nil && !adapterInfo.LanIP.IsUnspecified() {
-				bindIP = adapterInfo.LanIP.String()
-				a.log("Binding Xray outbounds to physical adapter IP: %s", bindIP)
+		if native {
+			a.log("Starting unprivileged sing-box %s profile...", profile.Protocol)
+			if err := a.nativeMgr.Start(profile.OutboundJSON, settings.SocksPort, settings.HttpPort, settings.PrimaryDNS); err != nil {
+				return err
 			}
-		}
+			a.log("Native proxy running on loopback SOCKS5 and HTTP ports")
+		} else {
+			a.log("Generating Xray configuration for profile '%s' (%s)", profile.Name, profile.Protocol)
 
-		fullConfig, err := a.buildProfileConfig(profile, bindIP)
-		if err != nil {
-			a.log("Configuration build error: %v", err)
-			return fmt.Errorf("failed to build configuration: %w", err)
-		}
+			var bindIP string
+			if mode == "tun" && runtime.GOOS != "linux" {
+				if adapterInfo, err := a.tunMgr.GetPhysicalAdapterInfo(); err == nil && adapterInfo.LanIP != nil && !adapterInfo.LanIP.IsUnspecified() {
+					bindIP = adapterInfo.LanIP.String()
+					a.log("Binding Xray outbounds to physical adapter IP: %s", bindIP)
+				}
+			}
 
-		a.log("Starting embedded Xray instance via libxray...")
-		if err := a.xrayMgr.Start(fullConfig); err != nil {
-			a.log("Failed to start Xray: %v", err)
-			return err
+			fullConfig, err := a.buildProfileConfig(profile, bindIP)
+			if err != nil {
+				a.log("Configuration build error: %v", err)
+				return fmt.Errorf("failed to build configuration: %w", err)
+			}
+
+			a.log("Starting embedded Xray instance via libxray...")
+			if err := a.xrayMgr.Start(fullConfig); err != nil {
+				a.log("Failed to start Xray: %v", err)
+				return err
+			}
+			a.log("Xray core running on 127.0.0.1:%d (SOCKS) & 127.0.0.1:%d (HTTP)", settings.SocksPort, settings.HttpPort)
+
 		}
-		a.log("Xray core running on 127.0.0.1:%d (SOCKS) & 127.0.0.1:%d (HTTP)", settings.SocksPort, settings.HttpPort)
 
 		switch mode {
 		case "proxy", "system_proxy":
@@ -198,7 +216,7 @@ func (a *AppService) Connect(profileID string, mode string) error {
 				err := tun.CheckHTTPProxyInternet(ctx, "127.0.0.1", settings.HttpPort)
 				cancel()
 				if err != nil {
-					_ = a.xrayMgr.Stop()
+					_ = a.stopLocalEngines()
 					return fmt.Errorf("HTTP proxy health check: %w", err)
 				}
 			}
@@ -206,7 +224,7 @@ func (a *AppService) Connect(profileID string, mode string) error {
 				a.log("Setting desktop System Proxy to 127.0.0.1:%d...", settings.HttpPort)
 				if err := sysproxy.SetProxyPorts(settings.HttpPort, settings.SocksPort); err != nil {
 					a.log("Warning: Failed to set system proxy: %v", err)
-					_ = a.xrayMgr.Stop()
+					_ = a.stopLocalEngines()
 					return err
 				}
 				a.log("Desktop System Proxy activated; applications must honor desktop proxy settings")
@@ -218,7 +236,7 @@ func (a *AppService) Connect(profileID string, mode string) error {
 			if runtime.GOOS == "linux" {
 				healthHost, healthPort = "127.0.0.1", settings.SocksPort
 				if err := a.requireHealthyProxy(healthHost, healthPort, "before TUN"); err != nil {
-					_ = a.xrayMgr.Stop()
+					_ = a.stopLocalEngines()
 					return err
 				}
 			}
@@ -230,7 +248,7 @@ func (a *AppService) Connect(profileID string, mode string) error {
 			if err := a.tunMgr.StartWithUpstream(profile.Server, "127.0.0.1", settings.SocksPort, settings.SplitTunnelMode, splitApps, settings.PrimaryDNS, settings.SecondaryDNS); err != nil {
 				a.log("Failed to activate TUN mode: %v", err)
 				cleanupErr := a.tunMgr.Stop()
-				_ = a.xrayMgr.Stop()
+				_ = a.stopLocalEngines()
 				if cleanupErr != nil {
 					return fmt.Errorf("TUN mode failed: %w; cleanup: %v", err, cleanupErr)
 				}
@@ -239,6 +257,13 @@ func (a *AppService) Connect(profileID string, mode string) error {
 			a.log("TUN Mode activated successfully")
 
 		case "core":
+			if native {
+				healthHost, healthPort = "127.0.0.1", settings.SocksPort
+				if err := a.requireHealthyProxy(healthHost, healthPort, "native core"); err != nil {
+					_ = a.stopLocalEngines()
+					return err
+				}
+			}
 			_ = sysproxy.ClearProxy()
 			_ = a.tunMgr.Stop()
 			a.log("Core Only mode active: SOCKS5 127.0.0.1:%d, HTTP 127.0.0.1:%d", settings.SocksPort, settings.HttpPort)
@@ -248,7 +273,7 @@ func (a *AppService) Connect(profileID string, mode string) error {
 	if runtime.GOOS == "linux" && isTunMode(mode) {
 		if err := a.requireHealthyProxy(healthHost, healthPort, "after TUN"); err != nil {
 			stopErr := a.tunMgr.Stop()
-			_ = a.xrayMgr.Stop()
+			_ = a.stopLocalEngines()
 			if stopErr != nil {
 				return fmt.Errorf("%w; TUN cleanup failed: %v", err, stopErr)
 			}
@@ -258,6 +283,7 @@ func (a *AppService) Connect(profileID string, mode string) error {
 	}
 
 	a.connected = true
+	a.nativeSession = native
 	a.activeProfileID = profileID
 	a.activeMode = mode
 
@@ -265,7 +291,7 @@ func (a *AppService) Connect(profileID string, mode string) error {
 		a.watchCancel()
 		a.watchCancel = nil
 	}
-	if isTunMode(mode) || (runtime.GOOS == "linux" && isProxyMode(mode)) {
+	if isTunMode(mode) || (runtime.GOOS == "linux" && (isProxyMode(mode) || native)) {
 		a.watchCtx, a.watchCancel = context.WithCancel(context.Background())
 		if runtime.GOOS == "linux" {
 			go a.monitorProxyHealth(a.watchCtx, mode, healthHost, healthPort)
@@ -291,7 +317,7 @@ func (a *AppService) Connect(profileID string, mode string) error {
 	if mode != "upstream" && profile != nil {
 		go func() {
 			time.Sleep(1 * time.Second)
-			ping := a.xrayMgr.MeasureServerPing(profile.Server, profile.Port, "http://cp.cloudflare.com/generate_204", settings.SocksPort)
+			ping := a.measureProfilePing(*profile)
 			if ping > 0 {
 				_ = a.store.UpdateProfilePing(profileID, ping, true)
 				a.log("Connection latency: %d ms", ping)
@@ -313,7 +339,7 @@ func (a *AppService) Disconnect() error {
 }
 
 func (a *AppService) disconnectLocked() error {
-	if !a.connected && !a.xrayMgr.IsRunning() && !a.tunMgr.IsRunning() {
+	if !a.connected && !a.xrayMgr.IsRunning() && !a.nativeMgr.IsRunning() && !a.tunMgr.IsRunning() {
 		if runtime.GOOS == "linux" {
 			return sysproxy.ClearProxy()
 		}
@@ -336,9 +362,12 @@ func (a *AppService) disconnectLocked() error {
 	if stopErr != nil && a.tunMgr.IsRunning() {
 		return stopErr
 	}
-	_ = a.xrayMgr.Stop()
+	if err := a.stopLocalEngines(); err != nil {
+		return err
+	}
 
 	a.connected = false
+	a.nativeSession = false
 	a.activeProfileID = ""
 	a.log("Disconnected successfully")
 
@@ -374,9 +403,10 @@ func (a *AppService) ResetNetwork() error {
 	_ = sysproxy.ClearProxy()
 	_ = a.tunMgr.CleanupStaleRoutes()
 	_ = a.tunMgr.Stop()
-	_ = a.xrayMgr.Stop()
+	_ = a.stopLocalEngines()
 
 	a.connected = false
+	a.nativeSession = false
 	a.activeProfileID = ""
 
 	if a.app != nil {
@@ -416,4 +446,12 @@ func (a *AppService) ConnectDefault() error {
 		return fmt.Errorf("no profile available to connect")
 	}
 	return a.Connect(targetID, mode)
+}
+
+// The existing TUN helper consumes a SOCKS listener regardless of engine.
+func (a *AppService) stopLocalEngines() error {
+	if err := a.nativeMgr.Stop(); err != nil {
+		return err
+	}
+	return a.xrayMgr.Stop()
 }

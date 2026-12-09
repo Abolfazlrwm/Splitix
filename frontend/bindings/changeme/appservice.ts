@@ -81,9 +81,9 @@ export function Disconnect(): $CancellablePromise<void> {
 }
 
 /**
- * DownloadAndInstallUpdate downloads the latest release artifact from GitHub and installs it.
+ * DownloadAndInstallUpdate downloads and verifies a package; installation remains a separate user action.
  */
-export function DownloadAndInstallUpdate(): $CancellablePromise<void> {
+export function DownloadAndInstallUpdate(): $CancellablePromise<string> {
     return $Call.ByID(1278216179);
 }
 

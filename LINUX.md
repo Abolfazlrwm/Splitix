@@ -1,6 +1,6 @@
-# Splitix for Linux — 0.2.3
+# Splitix for Linux — 0.3.0
 
-A native Linux adaptation of Byp, retaining its visual routing interface and embedded Xray core. Original Byp copyright and Business Source License 1.1 remain applicable (see LICENSE and upstream README). This is a local development/testing build, not a production or public release. Obtain any required permission before distribution; do not imply that changing the name changes the license. sing-box is a separately installed distribution dependency.
+A native Linux adaptation of Byp, retaining its visual routing interface and embedded Xray core. Original Byp copyright and Business Source License 1.1 remain applicable (see LICENSE and upstream README). This is a development/testing build, not a verified production release. Obtain any required permission before distribution; do not imply that changing the name changes the license. sing-box is a separately installed distribution dependency.
 
 ## Install on CachyOS / Arch Linux
 
@@ -8,9 +8,9 @@ Install the local .pkg.tar.zst from the releases directory using pacman -U as an
 
 ## Operating modes
 
-- Core: embedded Xray, local proxy listeners, no changes to system routes.
+- Core: local proxy listeners, no changes to system routes. Native profiles require a connectivity preflight.
 - Proxy (default local behavior): verified HTTP/SOCKS5 proxy on loopback only; no desktop settings or TUN changes. Configure each desired app manually.
-- TUN: embedded Xray plus Linux sing-box TUN routing.
+- TUN: Xray or the unprivileged native sing-box engine provides a local SOCKS5 upstream to the existing Linux routing helper.
 - Upstream: Linux sing-box TUN routing through a configured external SOCKS5 upstream.
 - Visual app rules: All, whitelist, blacklist. Application path/name matching and /proc-based running application discovery. Reconnect after changing routing settings.
 - Optional System Proxy mode, selected separately with explicit UI confirmation, manages supported GNOME/KDE settings; Hyprland applications may need explicit proxy environment variables or browser flags. There is no persistent kill switch.
@@ -70,3 +70,7 @@ Not verified: live privileged TUN routing, external proxy server connections, UD
 
 ## 0.2.3 — Project links
 - Sidebar GitHub tooltip and repository link use the Splitix project identity. Bug reporting uses the same repository constants. Upstream attribution remains intact.
+
+## 0.3.0 — Native protocol engine and updates
+
+See [docs/PROTOCOLS.md](docs/PROTOCOLS.md) for import formats, actual test coverage, and limitations. GitHub updates are downloaded and verified in a private cache; use pacman manually to install.

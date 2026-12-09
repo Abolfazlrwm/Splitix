@@ -1,7 +1,7 @@
 import React from 'react';
 import { Edit, X, FileCode, Copy } from '../../icons';
 import { toast } from '../../Toaster';
-import { buildOutboundFromForm, parseProfileToForm } from '../../utils/profileParser';
+import { buildOutboundFromForm, parseProfileToForm, isNativeProfileJSON } from '../../utils/profileParser';
 import type { ConfigFormState } from '../../types';
 import type { Profile } from '../../../bindings/changeme/internal/storage/models';
 
@@ -38,6 +38,7 @@ export const ConfigEditModal: React.FC<ConfigEditModalProps> = ({
   onSaveProfile,
 }) => {
   if (!show) return null;
+  const nativeProfile = isNativeProfileJSON(editForm.rawJson) || ['wireguard','openvpn','openconnect','hysteria2','tuic'].includes(editForm.protocol);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
@@ -59,6 +60,8 @@ export const ConfigEditModal: React.FC<ConfigEditModalProps> = ({
             <div className="flex bg-[#121317] p-0.5 rounded-xl border border-white/10">
               <button
                 type="button"
+                disabled={nativeProfile}
+                title={nativeProfile ? "Native profiles use JSON editing" : "Form editor"}
                 onClick={() => {
                   try {
                     const parsed = JSON.parse(editForm.rawJson);
@@ -89,6 +92,7 @@ export const ConfigEditModal: React.FC<ConfigEditModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  if (editTab === 'json' || nativeProfile) { setEditTab('json'); return; }
                   try {
                     const ob = buildOutboundFromForm(editForm);
                     setEditForm((prev) => ({ ...prev, rawJson: JSON.stringify(ob, null, 2) }));
@@ -503,7 +507,7 @@ export const ConfigEditModal: React.FC<ConfigEditModalProps> = ({
             /* JSON Editor View */
             <div className="space-y-2">
               <div className="flex items-center justify-between text-[11px] text-zinc-400 px-1">
-                <span>Direct Outbound Object (Xray-core syntax)</span>
+                <span>{nativeProfile ? 'Native sing-box endpoint / outbound' : 'Direct Outbound Object (Xray-core syntax)'}</span>
                 <button
                   type="button"
                   onClick={formatEditJson}

@@ -20,9 +20,10 @@ export function parseProfileToForm(profile: Profile): ConfigFormState {
     outbound = outbound.outbounds[0];
   }
 
-  let rawProto = (outbound?.protocol || profile.protocol || 'vless').toLowerCase();
+  let rawProto = (outbound?.type || outbound?.protocol || profile.protocol || 'vless').toLowerCase();
+  if (rawProto === 'openvpn-client') rawProto = 'openvpn';
   if (rawProto === 'ss') rawProto = 'shadowsocks';
-  const proto = (['vless', 'vmess', 'trojan', 'shadowsocks'].includes(rawProto)
+  const proto = (['vless', 'vmess', 'trojan', 'shadowsocks', 'wireguard', 'openvpn', 'openconnect', 'hysteria2', 'tuic'].includes(rawProto)
     ? rawProto
     : 'vless') as ConfigFormState['protocol'];
 
@@ -297,4 +298,10 @@ export function buildOutboundFromForm(form: ConfigFormState): any {
   }
 
   return outbound;
+}
+
+export function isNativeProfileJSON(raw: string): boolean {
+  try {
+    return ['wireguard','openvpn-client','openconnect','hysteria2','tuic','shadowsocks'].includes(JSON.parse(raw)?.type);
+  } catch (_) { return false; }
 }

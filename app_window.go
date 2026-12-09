@@ -5,11 +5,15 @@ func (a *AppService) GetState() AppState {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 
+	version := a.xrayMgr.Version()
+	if a.nativeSession {
+		version = "sing-box"
+	}
 	return AppState{
 		Connected:       a.connected,
 		ActiveProfileID: a.activeProfileID,
 		ActiveMode:      a.activeMode,
-		CoreVersion:     a.xrayMgr.Version(),
+		CoreVersion:     version,
 		Settings:        a.store.GetSettings(),
 	}
 }

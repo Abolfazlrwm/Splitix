@@ -14,6 +14,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"changeme/internal/core"
+	"changeme/internal/multiproxy"
 	"changeme/internal/storage"
 	"changeme/internal/sysproxy"
 	"changeme/internal/tun"
@@ -25,6 +26,8 @@ type AppService struct {
 	mu              sync.RWMutex
 	store           *storage.Store
 	xrayMgr         *core.XrayManager
+	nativeMgr       multiproxy.Manager
+	nativeSession   bool
 	tunMgr          *tun.TunManager
 	connected       bool
 	activeProfileID string
@@ -73,7 +76,7 @@ func (a *AppService) ServiceStartup(ctx context.Context, options application.Ser
 	if runtime.GOOS == "linux" && initialSettings.Mode != "core" && !isTunMode(initialSettings.Mode) && !isProxyMode(initialSettings.Mode) {
 		initialSettings.Mode = "core"
 	}
-	initialSettings.AutoCheckUpdates = false
+
 	_ = a.store.UpdateSettings(initialSettings)
 	a.tunMgr.SetZeltunOptions(tunOptionsFromSettings(initialSettings))
 	if initialSettings.AutoStart && a.app != nil && a.app.Autostart != nil {
@@ -82,7 +85,7 @@ func (a *AppService) ServiceStartup(ctx context.Context, options application.Ser
 
 	go a.listenForKillSignals()
 	go a.statsLoop()
-	// Splitix does not use the upstream updater.
+	a.syncPeriodicUpdateChecker(initialSettings.AutoCheckUpdates, initialSettings.AutoCheckUpdateHours)
 	return nil
 }
 
@@ -145,18 +148,10 @@ func (a *AppService) statsLoop() {
 
 			if runtime.GOOS == "linux" {
 				a.mu.Lock()
-				if a.connected && isTunMode(a.activeMode) && !a.tunMgr.IsRunning() {
-					for _, line := range a.tunMgr.PollZeltunLogs() {
-						a.log("[sing-box] %s", line)
-					}
-					a.connected = false
-					a.activeProfileID = ""
-					_ = a.tunMgr.Stop()
-					_ = a.xrayMgr.Stop()
-					a.log("TUN engine stopped unexpectedly. Connection marked disconnected.")
-					if a.app != nil {
-						a.app.Event.Emit("vpn:status", VpnStatusEvent{Connected: false, ActiveMode: a.activeMode})
-						a.app.Event.Emit("traffic:update", core.TrafficStats{})
+				if a.connected && ((isTunMode(a.activeMode) && !a.tunMgr.IsRunning()) || (a.nativeSession && !a.nativeMgr.IsRunning())) {
+					a.log("Network engine stopped unexpectedly. Restoring connection state.")
+					if err := a.disconnectLocked(); err != nil {
+						a.log("Connection cleanup failed: %v", err)
 					}
 					a.mu.Unlock()
 					continue
@@ -175,7 +170,17 @@ func (a *AppService) statsLoop() {
 				}
 			}
 
-			if stats, err := a.xrayMgr.QueryTrafficStats(a.statsAPIPort()); err == nil && a.app != nil {
+			a.mu.RLock()
+			native := a.nativeSession
+			a.mu.RUnlock()
+			var stats core.TrafficStats
+			var err error
+			if native {
+				stats, err = a.nativeMgr.Traffic()
+			} else {
+				stats, err = a.xrayMgr.QueryTrafficStats(a.statsAPIPort())
+			}
+			if err == nil && a.app != nil {
 				if stats != lastTraffic {
 					lastTraffic = stats
 					a.app.Event.Emit("traffic:update", stats)

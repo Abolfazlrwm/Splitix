@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+- Added a userspace sing-box backend for WireGuard, OpenVPN, OpenConnect, Hysteria2, TUIC and Shadowsocks, alongside Xray.
+- Added OpenVPN/WireGuard file import, OpenConnect login form, share links and native JSON editing with bounded validation.
+- Reused local proxy, optional system proxy and the existing per-app TUN helper for native profiles.
+- Added native engine lifecycle, health checks, traffic counters and real active-profile latency checks.
+- Added GitHub release checks, update notifications, SHA-256 verified downloads and explicit pacman installation instructions.
+- Local HTTP/SOCKS5 traffic tests passed for five native protocols; OpenConnect passed schema validation only. Live privileged per-app routing remains unverified.
+
 ## 0.2.3
 
 - Fixed the GitHub hover label, accessibility label and repository link to consistently identify Mohammadwh/Splitix.

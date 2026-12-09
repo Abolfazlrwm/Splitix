@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Events, Updater, Browser } from '@wailsio/runtime';
+import { Browser, Clipboard } from '@wailsio/runtime';
 import { Settings as SettingsIcon, Check, Zap, Globe, Sparkles, RefreshCw, ArrowDown, Github, ChevronRight } from '../../icons';
 import { DNS_PRESETS } from '../../constants/presets';
 import { PROJECT_ISSUES_URL } from '../../constants/project';
@@ -9,7 +9,6 @@ import type { UpdateInfo } from '../../../bindings/changeme/models';
 import type { Settings } from '../../../bindings/changeme/internal/storage/models';
 import type { DnsPreset } from '../../types';
 import { toast } from '../../Toaster';
-import { loading } from '../../LoadingOverlay';
 import { MonochromeSwitchVisual, PrecisionTrackControl } from './tun/TunPrimitives';
 
 const UPDATE_INTERVAL_PRESETS = [
@@ -104,7 +103,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = React.memo(({
   const [appVersion, setAppVersion] = useState<string>('1.0.0');
   const [isChecking, setIsChecking] = useState<boolean>(false);
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
-  const [downloadProgress, setDownloadProgress] = useState<number>(0);
+  const [downloadedPath, setDownloadedPath] = useState<string>('');
   const [updateStatus, setUpdateStatus] = useState<{
     type: 'available' | 'latest' | 'downloading' | 'ready' | 'error';
     message: string;
@@ -133,44 +132,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = React.memo(({
       };
     });
   }, [availableUpdate]);
-
-  useEffect(() => {
-    const unProg = Events.On(Updater.Events.DownloadProgress, (e: any) => {
-      if (e?.data && e.data.total > 0) {
-        const percent = Math.min(100, Math.round((e.data.written / e.data.total) * 100));
-        setDownloadProgress(percent);
-        setUpdateStatus((prev) => ({
-          type: 'downloading',
-          message: `Downloading update (${percent}%)...`,
-          version: prev?.version,
-        }));
-      }
-    });
-
-    const unReady = Events.On(Updater.Events.UpdateReady, (e: any) => {
-      setIsUpdating(false);
-      setUpdateStatus({
-        type: 'ready',
-        message: 'Update downloaded! Ready to restart.',
-        version: e?.data?.version,
-      });
-      toast.success('Update ready! Restart to apply.');
-    });
-
-    const unErr = Events.On(Updater.Events.Error, (e: any) => {
-      setIsUpdating(false);
-      setUpdateStatus({
-        type: 'error',
-        message: e?.data?.message || 'Update failed',
-      });
-    });
-
-    return () => {
-      unProg();
-      unReady();
-      unErr();
-    };
-  }, []);
 
   const handleCheckUpdates = async () => {
     setIsChecking(true);
@@ -205,48 +166,18 @@ export const SettingsTab: React.FC<SettingsTabProps> = React.memo(({
 
   const handleDownloadUpdate = async () => {
     setIsUpdating(true);
-    setDownloadProgress(0);
-    setUpdateStatus((prev) => ({
-      type: 'downloading',
-      message: 'Starting download from GitHub...',
-      version: prev?.version,
-    }));
-    loading.show({
-      title: 'Downloading Update',
-      message: 'Fetching release packages from GitHub...',
-      variant: 'update',
-      progress: 0,
-      timeout: 0,
-    });
+    setDownloadedPath('');
+    setUpdateStatus({ type: 'downloading', message: 'Downloading and verifying the release package...' });
     try {
-      await AppService.DownloadAndInstallUpdate();
+      const path = await AppService.DownloadAndInstallUpdate();
+      setDownloadedPath(path);
+      setUpdateStatus({ type: 'ready', message: 'SHA-256 verified. Close Splitix, then install the package using pacman.' });
+      toast.success('Update verified and downloaded');
     } catch (err: any) {
-      loading.hide();
-      setIsUpdating(false);
-      setUpdateStatus({
-        type: 'error',
-        message: err?.message || 'Download failed',
-      });
-      toast.error('Failed to download update');
-    }
+      setUpdateStatus({ type: 'error', message: err?.message || 'Download or verification failed' });
+    } finally { setIsUpdating(false); }
   };
-
-  const handleRestart = async () => {
-    loading.show({
-      title: 'Restarting Client',
-      message: 'Applying update and launching newest version...',
-      variant: 'update',
-      progress: 100,
-      timeout: 5000,
-    });
-    try {
-      await AppService.RestartApp();
-    } catch (err: any) {
-      loading.hide();
-      toast.error('Failed to restart automatically');
-    }
-  };
-
+  const installCommand = downloadedPath ? "sudo pacman -U '" + downloadedPath.replace(/'/g, "'\\''") + "'" : '';
   const handleReportBug = () => {
     const url = PROJECT_ISSUES_URL;
     try {
@@ -453,7 +384,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = React.memo(({
         </div>
 
         <p className="text-[11px] text-zinc-400">
-          Checks GitHub Releases for new desktop client versions and triggers update alerts.
+          Checks Mohammadwh/Splitix releases. Downloads are verified; installation requires your own pacman confirmation.
         </p>
 
         <div className="rounded-xl bg-[#121317] border border-white/[0.06] divide-y divide-white/[0.06] overflow-hidden">
@@ -537,28 +468,18 @@ export const SettingsTab: React.FC<SettingsTabProps> = React.memo(({
                 </span>
               )}
             </div>
-            {updateStatus.type === 'downloading' && (
-              <div className="mt-2 w-full bg-white/10 rounded-full h-1.5 overflow-hidden">
-                <div
-                  className="bg-white h-full transition-[width] duration-150 shadow-[0_0_8px_rgba(255,255,255,0.7)]"
-                  style={{ width: `${downloadProgress}%` }}
-                />
+            {updateStatus.type === 'ready' && downloadedPath && (
+              <div className="mt-2 space-y-2">
+                <p className="text-[10px] break-all font-mono select-text">{downloadedPath}</p>
+                <code className="block p-2 rounded bg-black/30 text-[10px] break-all select-text">{installCommand}</code>
+                <button type="button" className="underline text-[10px]" onClick={() => Clipboard.SetText(installCommand).then(() => toast.success('Install command copied')).catch(() => toast.error('Copy failed'))}>Copy install command</button>
               </div>
             )}
           </div>
         )}
 
         <div className="flex items-center justify-end space-x-2 pt-1">
-          {updateStatus?.type === 'ready' ? (
-            <button
-              type="button"
-              onClick={handleRestart}
-              className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-semibold will-change-transform transition-transform duration-150 active:scale-95 shadow-md flex items-center space-x-1.5 cursor-pointer"
-            >
-              <RefreshCw className="w-3 h-3 text-black" />
-              <span>Restart & Apply Update</span>
-            </button>
-          ) : updateStatus?.type === 'available' ? (
+          {updateStatus?.type === 'available' ? (
             <button
               type="button"
               disabled={isUpdating}
@@ -566,12 +487,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = React.memo(({
               className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs font-semibold will-change-transform transition-transform duration-150 active:scale-95 shadow-md flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
             >
               <ArrowDown className="w-3 h-3 text-black" />
-              <span>{isUpdating ? 'Downloading...' : 'Download & Install'}</span>
+              <span>{isUpdating ? 'Downloading...' : 'Download & Verify'}</span>
             </button>
           ) : (
             <button
               type="button"
-              disabled={isChecking}
+              disabled={isChecking || isUpdating}
               onClick={handleCheckUpdates}
               className="px-3.5 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-white text-xs font-medium will-change-transform transition-transform duration-150 active:scale-95 shadow-sm flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
             >

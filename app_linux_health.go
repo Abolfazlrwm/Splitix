@@ -52,7 +52,7 @@ func (a *AppService) monitorProxyHealth(ctx context.Context, mode, host string, 
 			continue
 		}
 		a.mu.Lock()
-		if ctx.Err() == nil && a.connected && (isTunMode(a.activeMode) || isProxyMode(a.activeMode)) {
+		if ctx.Err() == nil && a.connected && (isTunMode(a.activeMode) || isProxyMode(a.activeMode) || a.nativeSession) {
 			a.log("Proxy stopped passing HTTPS traffic; disconnecting and restoring previous network settings.")
 			if err := a.disconnectLocked(); err != nil {
 				a.log("Network recovery failed: %v", err)

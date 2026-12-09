@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"changeme/internal/core"
+	"changeme/internal/multiproxy"
 	"changeme/internal/storage"
 )
 
@@ -23,9 +24,9 @@ func (a *AppService) GetSubscriptions() []storage.Subscription {
 
 // ImportFromClipboard parses one or more share links from text into stored profiles.
 func (a *AppService) ImportFromClipboard(content string) (int, error) {
-	profiles, err := a.xrayMgr.ParseShareLinks(content)
+	profiles, err := multiproxy.ParseMixed(content, a.xrayMgr.ParseShareLinks)
 	if err != nil {
-		a.log("Failed to parse links from clipboard: %v", err)
+		a.log("Failed to parse imported configurations")
 		return 0, err
 	}
 
@@ -39,7 +40,7 @@ func (a *AppService) ImportFromClipboard(content string) (int, error) {
 
 // AddSubscription downloads remote subscription configurations and saves the extracted profiles.
 func (a *AppService) AddSubscription(name string, subURL string) error {
-	a.log("Fetching subscription from %s...", subURL)
+	a.log("Fetching subscription...")
 
 	req, err := http.NewRequest("GET", subURL, nil)
 	if err != nil {
@@ -60,7 +61,7 @@ func (a *AppService) AddSubscription(name string, subURL string) error {
 		return err
 	}
 
-	profiles, err := a.xrayMgr.ParseShareLinks(string(bodyBytes))
+	profiles, err := multiproxy.ParseMixed(string(bodyBytes), a.xrayMgr.ParseShareLinks)
 	if err != nil {
 		return fmt.Errorf("failed to parse subscription profiles: %w", err)
 	}
@@ -103,7 +104,7 @@ func (a *AppService) UpdateSubscription(subID string) error {
 		return fmt.Errorf("subscription not found: %s", subID)
 	}
 
-	a.log("Updating subscription '%s' from %s...", target.Name, target.URL)
+	a.log("Updating subscription '%s'...", target.Name)
 
 	req, err := http.NewRequest("GET", target.URL, nil)
 	if err != nil {
@@ -124,7 +125,7 @@ func (a *AppService) UpdateSubscription(subID string) error {
 		return err
 	}
 
-	profiles, err := a.xrayMgr.ParseShareLinks(string(bodyBytes))
+	profiles, err := multiproxy.ParseMixed(string(bodyBytes), a.xrayMgr.ParseShareLinks)
 	if err != nil {
 		return fmt.Errorf("failed to parse subscription profiles: %w", err)
 	}
@@ -194,6 +195,20 @@ func (a *AppService) UpdateProfile(profile storage.Profile) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
+	native := multiproxy.IsNative(profile)
+	if native {
+		normalized, err := multiproxy.Normalize(profile)
+		if err != nil {
+			return err
+		}
+		profile = normalized
+	}
+	if a.connected && a.activeProfileID == profile.ID && (native || a.nativeSession) {
+		if err := a.disconnectLocked(); err != nil {
+			return err
+		}
+		a.log("Profile updated; reconnect to apply native engine changes.")
+	}
 	if profile.ID == "" {
 		profile.ID = fmt.Sprintf("prof-%d", time.Now().UnixNano())
 		profile.CreatedAt = time.Now()

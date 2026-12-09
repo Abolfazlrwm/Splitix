@@ -11,7 +11,9 @@
 ## Features
 
 - Native Linux desktop UI with a visual application-to-VPN/direct routing canvas.
-- Embedded Xray core and support for imported profiles and subscriptions.
+- Embedded Xray core alongside an unprivileged sing-box engine for WireGuard, OpenVPN, OpenConnect, Hysteria2, TUIC and Shadowsocks.
+- File, share-link and native JSON import; see [protocol compatibility](docs/PROTOCOLS.md).
+- GitHub release checks and checksum-verified Arch package downloads; installation requires explicit user action.
 - Local HTTP and SOCKS5 proxy on loopback; no automatic desktop-wide changes in ordinary Proxy mode.
 - Optional, separately selected System Proxy for supported GNOME/KDE applications.
 - Linux TUN and external SOCKS5 Upstream modes through sing-box.
@@ -21,13 +23,13 @@
 
 ## Download and install
 
-The current local build is **0.2.3** for **CachyOS / Arch Linux x86_64**. Native compilation and packaging have been verified on CachyOS. Other distributions have not been independently validated.
+The current local build is **0.3.0** for **CachyOS / Arch Linux x86_64**. Native compilation and packaging have been verified on CachyOS. Other distributions have not been independently validated.
 
 Download the `.pkg.tar.zst` and matching `.sha256` files from [Releases](https://github.com/Mohammadwh/Splitix/releases). In the download directory:
 
 ```bash
-sha256sum -c splitix-0.2.3-1-x86_64.pkg.tar.zst.sha256
-sudo pacman -U ./splitix-0.2.3-1-x86_64.pkg.tar.zst
+sha256sum -c splitix-0.3.0-1-x86_64.pkg.tar.zst.sha256
+sudo pacman -U ./splitix-0.3.0-1-x86_64.pkg.tar.zst
 splitix
 ```
 
@@ -39,7 +41,7 @@ The package depends on sing-box >= 1.14, GTK3, WebKitGTK 4.1, Polkit, iproute2, 
 | --- | --- |
 | **Proxy** | Verified local HTTP/SOCKS5 endpoints. Only explicitly configured applications use the proxy. |
 | **System Proxy** | Opt-in desktop-wide GNOME/KDE proxy settings; restored on disconnect. |
-| **Core** | Embedded Xray local listeners without the connectivity preflight. |
+| **Core** | Local listeners; native profiles require a connectivity preflight. |
 | **TUN** | Routes eligible user traffic through sing-box and applies per-app rules. |
 | **Upstream** | TUN routes to a separately running SOCKS5 proxy. |
 
@@ -64,10 +66,12 @@ For development tests:
 ```bash
 (cd frontend && npm ci && npm run build)
 go test -tags gtk3 ./...
-SPLITIX_TEST_ENGINE=/usr/bin/sing-box go test -tags gtk3 ./internal/linuxtun
+SPLITIX_TEST_ENGINE=/usr/bin/sing-box go test -tags gtk3 ./internal/linuxtun ./internal/multiproxy
 ```
 
 ## Validation and limitations
+
+In 0.3.0, configuration validation passed for all six native protocols. HTTP and SOCKS5 end-to-end traffic, counters and cleanup passed against local test servers for WireGuard, OpenVPN, Hysteria2, TUIC and Shadowsocks. OpenConnect was configuration-validated only; real OpenConnect authentication and traffic still need testing. TUN and split routing reuse the existing helper but have not been independently validated end-to-end with each new protocol. See [protocol compatibility](docs/PROTOCOLS.md).
 
 Local Xray HTTP/SOCKS5 traffic, real-profile HTTPS preflight, desktop proxy enable/restore in isolated settings, sing-box configuration checks and isolated TUN startup/cleanup have been tested. Full per-app routing on live networks, DNS/IPv6 leak prevention, simultaneous VPN compatibility, Wine/Proton behavior, forced-crash recovery and other distributions need further validation. This is not a persistent kill switch; failed connections may restore direct internet. No independent security audit has been completed.
 

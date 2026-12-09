@@ -125,7 +125,7 @@ export const UpdatePromptModal: React.FC<UpdatePromptModalProps> = ({
               className="px-4 py-1.5 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs font-semibold transition active:scale-95 shadow-sm flex items-center space-x-1.5 cursor-pointer"
             >
               <ArrowDown className="w-3 h-3 text-black stroke-[2.5]" />
-              <span>Update Now</span>
+              <span>View Update</span>
             </button>
           </div>
         </motion.div>
